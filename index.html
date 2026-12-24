@@ -260,7 +260,7 @@ function lembar(cab,jenis,R,penuh){
  for(const r of rows){const u=kunciUntuk(r);if(u&&u!=='-')hitung[u]=(hitung[u]||0)+1}
  const asli=(R.per===S.per||(sh==='PB'&&R.per==='01-Oct-2026 s/d 31-Oct-2026'))&&S.medan;
  const medan=asli?S.medan:'Medan,'+new Date().toLocaleDateString('en-GB');
- return {jenis,lengkap,sheet:sh,bengkel:CAB[cab].judul,per:R.per,head,rows:rows.map(r=>r.slice(0,n)),warna:lengkap?isi.map((x,i)=>{const w={...warnaBaris(sh,x)};if(hitung[kunciUntuk(rows[i])]>1)w[11]='FFC7CE';return w}):[],jumlah:rows.length,total,medan,ttd:S.ttd};
+ return {jenis,lengkap,sheet:sh,bengkel:CAB[cab].judul,per:R.per,head,rows:rows.map(r=>r.slice(0,n)),warna:lengkap?isi.map((x,i)=>{const w={...warnaBaris(sh,x)};if(hitung[kunciUntuk(rows[i])]>1)w[11]='FFC7CE';return w}):[],jumlah:rows.length,total,medan,ttd:tanpaSOM(S.ttd)};
 }
 const teks=(v,c)=>typeof v!=='number'?String(v):c===0?String(v):v.toLocaleString('id-ID',{maximumFractionDigits:c===3?1:0});
 const TTDKOL=[2,4,7], TTDJUDUL=['Diperiksa Oleh','Diketahui Oleh','Dicetak Oleh'];
@@ -270,6 +270,8 @@ function lebar(x){
  const dasar=x.lengkap?LEBAR_S:LEBAR;
  return x.head.map((h,c)=>{let w=dasar[c];for(const r of x.rows)w=Math.max(w,teks(r[c],c).length+2);return w});
 }
+const tanpaSOM=t=>{const som=t[1].map(v=>/\bSOM\b/i.test(v));return t.map(L=>L.map((v,i)=>som[i]?'':v))};
+const judulTtd=(x,i)=>x.ttd[0][i]||x.ttd[1][i]?TTDJUDUL[i]:'';
 const kalimat=x=>x.jumlah+' pembatalan dengan total nilai Rp '+x.total.toLocaleString('id-ID',{maximumFractionDigits:1});
 
 function htmlLembar(x){
@@ -281,7 +283,7 @@ function htmlLembar(x){
   ||'<tr><td colspan="'+n+'" style="text-align:center">Tidak ada pembatalan</td></tr>';
  const kaki=sel=>{let s='<tr class="kaki">';for(let c=0;c<n;c++){if(sel[c]&&sel[c].rentang){s+='<td colspan="'+sel[c].rentang+'" class="'+(sel[c].kelas||'')+'">'+esc(sel[c].v)+'</td>';c+=sel[c].rentang-1}else s+='<td class="'+((sel[c]||{}).kelas||'')+'">'+esc((sel[c]||{}).v||'')+'</td>'}return s+'</tr>'};
  h+=kaki({3:{v:kalimat(x),kelas:'tebal',rentang:4}})+kaki({})+kaki({7:{v:x.medan}})+kaki({});
- h+=kaki(Object.fromEntries(TTDKOL.map((c,i)=>[c,{v:TTDJUDUL[i],kelas:'tengah tebal'}])))+kaki({}).repeat(5);
+ h+=kaki(Object.fromEntries(TTDKOL.map((c,i)=>[c,{v:judulTtd(x,i),kelas:'tengah tebal'}])))+kaki({}).repeat(5);
  for(const j of [0,1])h+=kaki(Object.fromEntries(TTDKOL.map((c,i)=>[c,{v:x.ttd[j][i],kelas:'tengah'}])));
  return h+'</tbody></table>';
 }
@@ -322,7 +324,7 @@ function lembarXl(wb,x,nama){
  no++;
  tulis(no,4,kalimat(x),{bold:true});
  tulis(no+=2,8,x.medan);
- no+=2;TTDKOL.forEach((c,i)=>tulis(no,c+1,TTDJUDUL[i],{bold:true},'center'));
+ no+=2;TTDKOL.forEach((c,i)=>{if(judulTtd(x,i))tulis(no,c+1,judulTtd(x,i),{bold:true},'center')});
  no+=6;for(const j of [0,1]){no++;TTDKOL.forEach((c,i)=>{if(x.ttd[j][i])tulis(no,c+1,x.ttd[j][i],{},'center')})}
  lebar(x).forEach((w,c)=>ws.getColumn(c+1).width=w);
  ws.pageSetup.printArea='A1:'+ws.getColumn(n).letter+ws.rowCount;
@@ -349,7 +351,7 @@ function buatPdf(daftar,nama){
   const X=c=>kiri+lbr.slice(0,c).reduce((p,q)=>p+q,0);
   const tx=(t,xx,yy,tebal,al)=>{doc.setFont('helvetica',tebal?'bold':'normal');doc.setFontSize(8);doc.text(String(t),xx,yy,al?{align:al}:undefined)};
   tx(kalimat(x),X(3),y,true);tx(x.medan,X(7),y+7);
-  TTDKOL.forEach((c,i)=>{const m=X(c)+lbr[c]/2;tx(TTDJUDUL[i],m,y+13,true,'center');
+  TTDKOL.forEach((c,i)=>{const m=X(c)+lbr[c]/2;tx(judulTtd(x,i),m,y+13,true,'center');
    if(x.ttd[0][i])tx(x.ttd[0][i],m,y+33,false,'center');tx(x.ttd[1][i],m,y+37,false,'center')});
  }
  const jml=doc.getNumberOfPages();
