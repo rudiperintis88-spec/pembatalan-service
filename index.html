@@ -256,9 +256,11 @@ function lembar(cab,jenis,R,penuh){
  const lengkap=!!jenis&&(penuh||R.dari!==R.sampai);
  const n=lengkap?17:9, head=(lengkap?H:H.slice(0,9)).slice(); if(lengkap)head[9]=S.kepala;
  const total=rows.reduce((s,r)=>s+num(r[3]),0);
+ const kunciUntuk=r=>String(r[11]||'').trim().toUpperCase(), hitung={};
+ for(const r of rows){const u=kunciUntuk(r);if(u&&u!=='-')hitung[u]=(hitung[u]||0)+1}
  const asli=(R.per===S.per||(sh==='PB'&&R.per==='01-Oct-2026 s/d 31-Oct-2026'))&&S.medan;
  const medan=asli?S.medan:'Medan,'+new Date().toLocaleDateString('en-GB');
- return {jenis,lengkap,sheet:sh,bengkel:CAB[cab].judul,per:R.per,head,rows:rows.map(r=>r.slice(0,n)),warna:lengkap?isi.map(x=>warnaBaris(sh,x)):[],jumlah:rows.length,total,medan,ttd:S.ttd};
+ return {jenis,lengkap,sheet:sh,bengkel:CAB[cab].judul,per:R.per,head,rows:rows.map(r=>r.slice(0,n)),warna:lengkap?isi.map((x,i)=>{const w={...warnaBaris(sh,x)};if(hitung[kunciUntuk(rows[i])]>1)w[11]='FFC7CE';return w}):[],jumlah:rows.length,total,medan,ttd:S.ttd};
 }
 const teks=(v,c)=>typeof v!=='number'?String(v):c===0?String(v):v.toLocaleString('id-ID',{maximumFractionDigits:c===3?1:0});
 const TTDKOL=[2,4,7], TTDJUDUL=['Diperiksa Oleh','Diketahui Oleh','Dicetak Oleh'];
@@ -300,18 +302,22 @@ function lembarXl(wb,x,nama){
   let val=v===''?null:v;const k=ws.getCell(no,c+1);
   if(c===1){const [d,m,y]=v.split('/');val=new Date(Date.UTC(y,m-1,d));k.numFmt='dd/mm/yyyy'}
   else if(typeof v==='number'&&c>0)k.numFmt='_(* #,##0_);_(* \\(#,##0\\);_(* "-"??_);_(@_)';
-  /* M-P berformat angka supaya nominal yang diketik langsung rapi; Selisih = rumus */
-  if(x.lengkap&&c>=12&&c<=15)k.numFmt='_(* #,##0_);_(* \\(#,##0\\);_(* "-"??_);_(@_)';
+  /* kolom nominal: selalu angka (nol tampil "-") dan rata kanan seragam */
+  if(c===3||(x.lengkap&&c>=12&&c<=15)){
+   if(v==='-')val=0;
+   k.numFmt='#,##0_);(#,##0);"-"_)';k.alignment={horizontal:'right'};
+  }
   if(x.lengkap&&c===15){
-   const isiBayar=[12,13,14].some(j=>typeof r[j]==='number'), hit='N(D'+no+')-SUM(M'+no+':O'+no+')';
+   const bayar=num(r[12])+num(r[13])+num(r[14]), hit='N(D'+no+')-SUM(M'+no+':O'+no+')';
    /* baris lama yang Selisihnya terisi tanpa nominal tetap dihitung */
-   const wajib=!isiBayar&&typeof v==='number'&&v!==0;
-   val={formula:wajib?hit:'IF(COUNT(M'+no+':O'+no+')=0,"-",'+hit+')',result:wajib||isiBayar?num(r[3])-num(r[12])-num(r[13])-num(r[14]):'-'};
-   k.alignment={horizontal:'right'};
+   const wajib=!bayar&&num(v)!==0;
+   val={formula:wajib?hit:'IF(SUM(M'+no+':O'+no+')=0,0,'+hit+')',result:wajib||bayar?num(r[3])-bayar:0};
   }
   k.value=val;k.font={name:'Arial',size:10};if(c<16)k.border=kotak;
-  const w=(x.warna[i]||{})[c];if(w)k.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF'+w}};
+  const w=(x.warna[i]||{})[c];if(w&&!(c===11&&w==='FFC7CE'))k.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF'+w}};
  })});
+ /* warna dobel di Excel mengikuti isi kolom Untuk, ikut berubah bila diedit */
+ if(x.lengkap&&x.rows.length){const d='$L$8:$L$'+no;ws.addConditionalFormatting({ref:'L8:L'+no,rules:[{type:'expression',priority:1,formulae:['AND(LEN($L8)>1,COUNTIF('+d+',$L8)>1)'],style:{fill:{type:'pattern',pattern:'solid',bgColor:{argb:'FFFFC7CE'}}}}]})}
  if(!x.rows.length)tulis(++no,1,'Tidak ada pembatalan');
  no++;
  tulis(no,4,kalimat(x),{bold:true});
